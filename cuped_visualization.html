@@ -1,0 +1,882 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CUPED — визуализация кода</title>
+<style>
+:root{
+  --bg:#0d1117;--panel:#161b22;--panel2:#1c2128;--border:#30363d;--border2:#21262d;
+  --text:#e6edf3;--muted:#8b949e;--faint:#484f58;
+  --ctrl:#58a6ff;--test:#f0883e;--good:#3fb950;--bad:#f85149;--violet:#bc8cff;--yellow:#d29922;
+  --mono:ui-monospace,SFMono-Regular,"Cascadia Code",Consolas,monospace;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 -apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+a{color:var(--ctrl);text-decoration:none}a:hover{text-decoration:underline}
+.wrap{max-width:1240px;margin:0 auto;padding:28px 24px 90px}
+header.top{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;flex-wrap:wrap;padding-bottom:22px;border-bottom:1px solid var(--border2)}
+header.top .eyebrow{font:12px var(--mono);color:var(--muted);letter-spacing:.04em}
+header.top h1{margin:4px 0 6px;font-size:32px;letter-spacing:-.01em}
+header.top p{margin:0;color:var(--muted);max-width:720px}
+nav.toc{display:flex;gap:6px;flex-wrap:wrap}
+nav.toc a{font-size:13px;color:var(--muted);border:1px solid var(--border);border-radius:999px;padding:4px 12px}
+nav.toc a:hover{color:var(--text);border-color:var(--muted);text-decoration:none}
+section{margin-top:44px;scroll-margin-top:16px}
+h2{font-size:22px;margin:0 0 4px;letter-spacing:-.005em}
+h3{font-size:15px;margin:0 0 8px}
+.lead{color:var(--muted);margin:0 0 18px;max-width:820px}
+.card{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:16px 18px}
+.card h3 small{color:var(--muted);font-weight:400}
+.grid{display:grid;gap:14px}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.g5{grid-template-columns:repeat(5,minmax(0,1fr))}
+@media(max-width:900px){.g2,.g3,.g4,.g5{grid-template-columns:1fr 1fr}.split{grid-template-columns:1fr!important}}
+.kpi .l{color:var(--muted);font-size:12.5px}
+.kpi .v{font:600 24px/1.25 var(--mono);margin-top:2px;white-space:nowrap}
+.kpi .s{color:var(--muted);font-size:12px;font-family:var(--mono)}
+.formula{font:15px/1.7 var(--mono);color:var(--text)}
+.formula .hl{color:var(--violet)}
+.muted{color:var(--muted)}
+.mono{font-family:var(--mono)}
+.c-ctrl{color:var(--ctrl)}.c-test{color:var(--test)}.c-good{color:var(--good)}.c-bad{color:var(--bad)}.c-vio{color:var(--violet)}
+.badge{display:inline-block;font:600 11px var(--mono);padding:2px 8px;border-radius:999px;border:1px solid}
+.badge.yes{color:var(--good);border-color:#238636;background:#2386361f}
+.badge.no{color:var(--muted);border-color:var(--border)}
+.note{font-size:13px;color:var(--muted);border-left:3px solid var(--border);padding:2px 0 2px 12px;margin:12px 0 0}
+
+/* flow + code */
+.split{display:grid;grid-template-columns:400px minmax(0,1fr);gap:16px;align-items:start}
+.flow{display:flex;flex-direction:column;gap:0}
+.step{position:relative;display:flex;gap:12px;align-items:flex-start;padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--panel);cursor:pointer;transition:border-color .15s,background .15s;margin-bottom:10px}
+.step:not(:last-child)::after{content:"";position:absolute;left:23px;bottom:-11px;width:2px;height:10px;background:var(--border)}
+.step:hover{border-color:var(--muted)}
+.step.active{border-color:var(--ctrl);background:#132339}
+.step .num{flex:none;width:24px;height:24px;border-radius:50%;background:var(--panel2);border:1px solid var(--border);display:grid;place-items:center;font:600 11px var(--mono);color:var(--muted)}
+.step.active .num{background:var(--ctrl);color:#0d1117;border-color:var(--ctrl)}
+.step .t{font-weight:600;font-size:14px}
+.step .d{color:var(--muted);font-size:12.5px;line-height:1.45;margin-top:2px}
+.step>div{min-width:0}
+.step .fn{font:11.5px var(--mono);color:var(--violet);overflow-wrap:anywhere}
+.step.sub{margin-left:34px;padding:7px 10px;background:var(--bg)}
+.step.sub::after{left:20px}
+.step.sub .num{width:20px;height:20px;font-size:10px}
+.codebox{position:sticky;top:12px}
+.codebar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:8px 10px;border:1px solid var(--border);border-bottom:0;border-radius:10px 10px 0 0;background:var(--panel)}
+.codebar .file{font:600 12.5px var(--mono);margin-right:8px}
+.chip{font:11.5px var(--mono);color:var(--muted);background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:2px 8px;cursor:pointer}
+.chip:hover{color:var(--text);border-color:var(--muted)}
+.code{position:relative;background:var(--bg);border:1px solid var(--border);border-radius:0 0 10px 10px;overflow:auto;max-height:calc(100vh - 90px);min-height:420px;font:12.5px/1.6 var(--mono);padding:6px 0}
+.code .ln{display:flex;white-space:pre;padding-right:16px;border-left:3px solid transparent}
+.code .n{flex:none;width:46px;text-align:right;padding-right:14px;color:var(--faint);user-select:none}
+.code .ln.hl{background:#388bfd1f;border-left-color:var(--ctrl)}
+.code .ln.hl .n{color:var(--ctrl)}
+.code .ln.hl2{background:#bc8cff14;border-left-color:var(--violet)}
+.tk-k{color:#ff7b72}.tk-s{color:#a5d6ff}.tk-c{color:#8b949e;font-style:italic}.tk-m{color:#79c0ff}.tk-f{color:#d2a8ff}.tk-b{color:#ffa657}.tk-d{color:#7ee787}
+
+/* controls */
+.controls{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px 18px}
+.ctl label{display:flex;justify-content:space-between;font-size:12.5px;color:var(--muted)}
+.ctl label b{font:600 12.5px var(--mono);color:var(--text)}
+.ctl input[type=range]{width:100%;accent-color:var(--ctrl)}
+.ctl select,.ctl input[type=number]{width:100%;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:5px 8px;font:13px var(--mono)}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+button.btn{background:var(--panel2);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:6px 12px;font-size:13px;cursor:pointer}
+button.btn:hover{border-color:var(--muted)}
+button.btn.primary{background:#238636;border-color:#2ea043}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:7px;overflow:hidden}
+.seg button{background:var(--bg);color:var(--muted);border:0;padding:6px 12px;font:12.5px var(--mono);cursor:pointer}
+.seg button+button{border-left:1px solid var(--border)}
+.seg button.on{background:var(--panel2);color:var(--text)}
+
+/* tables */
+table.t{width:100%;border-collapse:collapse;font-size:13.5px}
+table.t th{text-align:left;color:var(--muted);font-weight:500;font-size:12px;border-bottom:1px solid var(--border);padding:6px 10px}
+table.t td{border-bottom:1px solid var(--border2);padding:7px 10px;font-family:var(--mono)}
+table.t td.num,table.t th.num{text-align:right}
+
+/* charts */
+svg.chart{width:100%;height:auto;display:block;overflow:visible}
+svg .grid{stroke:var(--border2);stroke-width:1}
+svg .axis{stroke:var(--border);stroke-width:1}
+svg .tick{fill:var(--muted);font:10.5px var(--mono)}
+svg .lbl{fill:var(--muted);font:11.5px -apple-system,"Segoe UI",sans-serif}
+svg .vl{font:600 10.5px var(--mono)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin:2px 0 6px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.legend i.ln{height:2px;width:14px;vertical-align:3px}
+footer{margin-top:60px;padding-top:18px;border-top:1px solid var(--border2);color:var(--muted);font-size:12.5px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="top">
+  <div>
+    <div class="eyebrow">Pekarskij / CUPED · cuped.py</div>
+    <h1>CUPED: снижение дисперсии в A/B-тестах</h1>
+    <p>Как устроен <span class="mono">cuped_ab_test</span>: метрику эксперимента Y очищают от того, что было предсказуемо по метрике до эксперимента X, а очищенные значения передают в любой статистический критерий.</p>
+  </div>
+  <nav class="toc">
+    <a href="#idea">Идея</a><a href="#code">Код</a><a href="#lab">Симуляция</a><a href="#why">Почему работает</a>
+  </nav>
+</header>
+
+<section id="idea">
+  <h2>Идея в трёх формулах</h2>
+  <p class="lead">Ковариата X (например, выручка пользователя до теста) коррелирует с Y. Часть разброса Y объясняется X и к эффекту отношения не имеет. Её вычитают: среднее не сдвигается, а дисперсия падает примерно в 1/(1 − ρ²) раз.</p>
+  <div class="grid g3">
+    <div class="card"><h3>1 · Коэффициент θ <small>строки 186–191</small></h3>
+      <div class="formula"><span class="hl">θ</span> = cov(X, Y) / var(X)</div>
+      <p class="note">Считается по объединённым данным обеих групп, поэтому одинаков для теста и контроля и не вносит смещения.</p></div>
+    <div class="card"><h3>2 · Корректировка <small>строки 193–194</small></h3>
+      <div class="formula">Y<sub>cuped</sub> = Y − <span class="hl">θ</span>·(X − X̄)</div>
+      <p class="note">X̄ — общее среднее X. Пропуски X (новые пользователи) заменяются на X̄, и для них поправка равна нулю.</p></div>
+    <div class="card"><h3>3 · Выигрыш <small>строки 205–211</small></h3>
+      <div class="formula">VR = 1 − Var<sub>cuped</sub>(Δ) / Var<sub>raw</sub>(Δ) ≈ <span class="hl">ρ²</span></div>
+      <p class="note">Var(Δ) = s²<sub>t</sub>/n<sub>t</sub> + s²<sub>c</sub>/n<sub>c</sub>. При ρ = 0.7 это около 49%: тот же тест с вдвое меньшей выборкой.</p></div>
+  </div>
+</section>
+
+<section id="code">
+  <h2>Как устроен код</h2>
+  <p class="lead">Нажмите на шаг, чтобы подсветить соответствующие строки в <span class="mono">cuped.py</span>. Синим отмечен сам шаг, фиолетовым — функция, которую он вызывает.</p>
+  <div class="split">
+    <div class="flow">
+      <div class="step" data-lines="125-149"><div class="num">0</div><div><div class="t">Вход <span class="fn">cuped_ab_test(y_test, x_test, y_ctrl, x_ctrl, test_func, **kw)</span></div><div class="d">Четыре массива и любая функция-критерий. По умолчанию <span class="mono">ttest_2samp</span>.</div></div></div>
+      <div class="step" data-lines="151-170"><div class="num">1</div><div><div class="t">Проверки</div><div class="d">test_func вызываемая, массивы одномерные, длины Y и X совпадают, минимум 2 наблюдения, в Y нет NaN.</div></div></div>
+      <div class="step" data-lines="172-179"><div class="num">2</div><div><div class="t">Объединение групп</div><div class="d">x_all, y_all = test + ctrl. Если X весь из NaN, θ = 0 и Y не меняется.</div></div></div>
+      <div class="step" data-lines="180-184"><div class="num">3</div><div><div class="t">Импутация пропусков X</div><div class="d">NaN в X заменяются на общее среднее <span class="mono">x_mean</span>.</div></div></div>
+      <div class="step" data-lines="186-191"><div class="num">4</div><div><div class="t">θ = cov(X, Y) / var(X)</div><div class="d">Защита от деления на ноль: при var_x == 0 θ = 0.</div></div></div>
+      <div class="step" data-lines="193-194"><div class="num">5</div><div><div class="t">Корректировка Y</div><div class="d">yt_cuped, yc_cuped = Y − θ·(X − X̄).</div></div></div>
+      <div class="step" data-lines="196-197"><div class="num">6</div><div><div class="t">Вызов критерия</div><div class="d">test_func(yt_cuped, yc_cuped, **test_kwargs): подходит любая функция с такой сигнатурой.</div></div></div>
+      <div class="step sub" data-lines="196-197" data-sub="7-57"><div class="num">6a</div><div><div class="t">ttest_2samp</div><div class="d">Уэлч (по умолчанию) или Стьюдент с pooled-дисперсией. Возвращает (t, p).</div></div></div>
+      <div class="step sub" data-lines="196-197" data-sub="60-101"><div class="num">6b</div><div><div class="t">bootstrap_2samp</div><div class="d">Батчи по 500 ресэмплов, разница средних, p = 2·min(P(Δ≤0), P(Δ≥0)).</div></div></div>
+      <div class="step" data-lines="199-211"><div class="num">7</div><div><div class="t">Эффект и снижение дисперсии</div><div class="d">diff по очищенным средним, relative_lift к сырому среднему контроля, variance_reduction.</div></div></div>
+      <div class="step" data-lines="213-223" data-sub="103-122"><div class="num">8</div><div><div class="t">Результат</div><div class="d">Словарь; p-value достаётся через <span class="mono">_extract_pvalue</span> из числа, dict, объекта SciPy или кортежа.</div></div></div>
+      <div class="step" data-lines="226-261"><div class="num">9</div><div><div class="t">Пример запуска</div><div class="d">n = 1000, σ = 300, ρ = 0.7, эффект +20: сравнение p-value с CUPED и без.</div></div></div>
+    </div>
+    <div class="codebox">
+      <div class="codebar"><span class="file">cuped.py</span>
+        <span class="chip" data-lines="7-57">ttest_2samp</span><span class="chip" data-lines="60-101">bootstrap_2samp</span>
+        <span class="chip" data-lines="103-122">_extract_pvalue</span><span class="chip" data-lines="125-223">cuped_ab_test</span><span class="chip" data-lines="226-261">пример</span>
+      </div>
+      <div class="code" id="code-view"></div>
+    </div>
+  </div>
+</section>
+
+<section id="lab">
+  <h2>Симуляция: тот же алгоритм в браузере</h2>
+  <p class="lead">Логика <span class="mono">cuped_ab_test</span>, <span class="mono">ttest_2samp</span> и <span class="mono">bootstrap_2samp</span> перенесена на JavaScript один к одному. Значения по умолчанию взяты из примера в конце скрипта. Генератор случайных чисел другой (не NumPy), поэтому p-value не совпадут с выводом скрипта до знака, но картина та же. Seed 26 выбран как типичная выборка: оценка эффекта в ней близка к истинным +20. Нажмите «Новая выборка», чтобы увидеть разброс.</p>
+  <div class="card">
+    <div class="controls">
+      <div class="ctl"><label>n на группу <b id="v-n"></b></label><input type="range" id="n" min="200" max="5000" step="100"></div>
+      <div class="ctl"><label>ρ = corr(X, Y) <b id="v-rho"></b></label><input type="range" id="rho" min="0" max="0.95" step="0.05"></div>
+      <div class="ctl"><label>Истинный эффект (+ к Y в тесте) <b id="v-eff"></b></label><input type="range" id="eff" min="0" max="80" step="5"></div>
+      <div class="ctl"><label>σ метрики <b id="v-sigma"></b></label><input type="range" id="sigma" min="100" max="600" step="50"></div>
+      <div class="ctl"><label>Доля новых (X = NaN) <b id="v-nan"></b></label><input type="range" id="nan" min="0" max="0.6" step="0.05"></div>
+      <div class="ctl"><label>n_boot</label><select id="nboot"><option>1000</option><option selected>2000</option><option>5000</option></select></div>
+      <div class="ctl"><label>seed</label><input type="number" id="seed"></div>
+      <div class="ctl"><label>t-тест</label><select id="eqvar"><option value="0">Уэлч (equal_var=False)</option><option value="1">Стьюдент (equal_var=True)</option></select></div>
+    </div>
+    <div class="btns"><button class="btn primary" id="reroll">Новая выборка</button><button class="btn" id="reset">Как в примере скрипта</button><span class="muted" id="timing" style="font-size:12px;align-self:center"></span></div>
+  </div>
+
+  <div class="grid g5" style="margin-top:14px">
+    <div class="card kpi"><div class="l">θ</div><div class="v c-vio" id="k-theta"></div><div class="s" id="k-theta-s"></div></div>
+    <div class="card kpi"><div class="l">variance_reduction</div><div class="v c-good" id="k-vr"></div><div class="s" id="k-vr-s"></div></div>
+    <div class="card kpi"><div class="l">diff (CUPED)</div><div class="v" id="k-diff"></div><div class="s" id="k-diff-s"></div></div>
+    <div class="card kpi"><div class="l">relative_lift</div><div class="v" id="k-lift"></div><div class="s">diff / mean(y_ctrl)</div></div>
+    <div class="card kpi"><div class="l">Эквивалент выборки</div><div class="v" id="k-eq"></div><div class="s">во столько раз меньше n нужно</div></div>
+  </div>
+
+  <div class="grid g2" style="margin-top:14px">
+    <div class="card">
+      <h3>p-value: с CUPED и без <small>α = 0.05</small></h3>
+      <table class="t" id="ptable"></table>
+      <p class="note">Строки «без CUPED» повторяют последние строки скрипта: <span class="mono">ttest_2samp(y_test, y_ctrl)</span> и <span class="mono">bootstrap_2samp(y_test, y_ctrl)</span>.</p>
+    </div>
+    <div class="card">
+      <h3>95% доверительный интервал разницы средних</h3>
+      <div class="legend"><span><i class="ln" style="background:var(--good)"></i>истинный эффект</span><span><i class="ln" style="background:var(--bad)"></i>ноль</span></div>
+      <div id="ch-ci"></div>
+    </div>
+    <div class="card">
+      <h3>X и Y: наклон регрессии и есть θ</h3>
+      <div class="legend"><span><i style="background:var(--ctrl)"></i>контроль</span><span><i style="background:var(--test)"></i>тест</span><span><i style="background:var(--violet)"></i>X = NaN → X̄</span><span><i class="ln" style="background:var(--text)"></i>Y = Ȳ + θ(X − X̄)</span></div>
+      <div id="ch-scatter"></div>
+    </div>
+    <div class="card">
+      <h3>Распределение Y до и после корректировки</h3>
+      <div class="legend"><span><i style="background:var(--muted)"></i>Y (сырой)</span><span><i style="background:var(--good)"></i>Y<sub>cuped</sub></span></div>
+      <div id="ch-y"></div>
+      <p class="note">Среднее то же, хвосты короче: из каждого значения вычли предсказуемую по X часть.</p>
+    </div>
+    <div class="card" style="grid-column:1/-1">
+      <h3>Бутстрэп-распределение разницы средних (Δ = test − ctrl)</h3>
+      <div class="legend"><span><i style="background:var(--muted)"></i>без CUPED</span><span><i style="background:var(--good)"></i>с CUPED</span><span><i class="ln" style="background:var(--bad)"></i>Δ = 0</span><span><i class="ln" style="background:var(--yellow)"></i>истинный эффект</span></div>
+      <div id="ch-boot"></div>
+      <p class="note">p-value бутстрэпа — это удвоенная доля ресэмплов по «другую» сторону от нуля. Узкое зелёное распределение почти не залезает за ноль, поэтому p-value меньше.</p>
+    </div>
+  </div>
+</section>
+
+<section id="why">
+  <h2>Почему работает: VR ≈ ρ²</h2>
+  <p class="lead">Чем сильнее X предсказывает Y, тем больше дисперсии можно убрать. Кривая — теория 1 − (1 − ρ²) = ρ², точки — VR из симуляций с текущими n и σ. Новые пользователи без истории (X = NaN) не получают поправки, и выигрыш падает примерно пропорционально их доле.</p>
+  <div class="card"><div id="ch-vr"></div></div>
+</section>
+
+<footer>Сгенерировано по коду репозитория <a href="https://github.com/Pekarskij/CUPED">Pekarskij/CUPED</a> (коммит 92bf3d6). Расчёты в браузере, без сервера.</footer>
+</div>
+
+<script type="text/plain" id="py-src">
+from collections.abc import Callable
+from typing import Any, Literal
+import numpy as np
+from scipy import stats
+
+
+def ttest_2samp(
+    sample_test: np.ndarray,
+    sample_ctrl: np.ndarray,
+    *,
+    equal_var: bool = False,
+    alternative: Literal['two-sided', 'greater', 'less'] = 'two-sided',
+    alpha: float = 0.05,
+) -> tuple[float, float]:
+    """Двухвыборочный t-тест (Уэлча или Стьюдента)."""
+    n_t, n_c = len(sample_test), len(sample_ctrl)
+    diff = float(np.mean(sample_test) - np.mean(sample_ctrl))
+    var_t = float(np.var(sample_test, ddof=1))
+    var_c = float(np.var(sample_ctrl, ddof=1))
+
+    if equal_var:
+        df = float(n_t + n_c - 2)
+        pooled_var = ((n_t - 1) * var_t + (n_c - 1) * var_c) / df
+        se = float(np.sqrt(pooled_var * (1.0 / n_t + 1.0 / n_c)))
+    else:
+        v_t, v_c = var_t / n_t, var_c / n_c
+        se = float(np.sqrt(v_t + v_c))
+        df = (
+            float(
+                (v_t + v_c) ** 2
+                / ((v_t**2) / (n_t - 1) + (v_c**2) / (n_c - 1))
+            )
+            if se > 0.0
+            else float(n_t + n_c - 2)
+        )
+
+    # В функции ttest_2samp:
+    if se == 0.0:
+        if diff == 0.0:
+            return 0.0, 1.0
+        t_stat = float(np.copysign(np.inf, diff))
+    else:
+        t_stat = float(diff / se)
+
+    if alternative == 'two-sided':
+        p_value = float(2.0 * stats.t.sf(abs(t_stat), df=df))
+    elif alternative == 'greater':
+        p_value = float(stats.t.sf(t_stat, df=df))
+    elif alternative == 'less':
+        p_value = float(stats.t.cdf(t_stat, df=df))
+    else:
+        raise ValueError(
+            "alternative должен быть 'two-sided', 'greater' или 'less'."
+        )
+
+    return t_stat, p_value
+
+
+
+def bootstrap_2samp(
+    sample_test: np.ndarray,
+    sample_ctrl: np.ndarray,
+    *,
+    n_boot: int = 5000,
+    batch_size: int = 500,
+    alternative: Literal['two-sided', 'greater', 'less'] = 'two-sided',
+    alpha: float = 0.05,
+    random_state: int | None = None,
+): 
+    """Векторизованный батчевый бутстрэп для разницы средних."""
+    n_t, n_c = len(sample_test), len(sample_ctrl)
+    rng = np.random.default_rng(random_state)
+    boot_diffs = np.empty(n_boot, dtype=float)
+
+    for start in range(0, n_boot, batch_size):
+        end = min(start + batch_size, n_boot)
+        curr_batch = end - start
+        idx_t = rng.integers(0, n_t, size=(curr_batch, n_t))
+        idx_c = rng.integers(0, n_c, size=(curr_batch, n_c))
+        boot_diffs[start:end] = np.mean(sample_test[idx_t], axis=1) - np.mean(
+            sample_ctrl[idx_c], axis=1
+        )
+
+    ci_low, ci_high = np.percentile(
+        boot_diffs, [100.0 * alpha / 2.0, 100.0 * (1.0 - alpha / 2.0)]
+    )
+    p_left = float(np.mean(boot_diffs <= 0.0))
+    p_right = float(np.mean(boot_diffs >= 0.0))
+
+    if alternative == 'two-sided':
+        p_value = float(min(1.0, 2.0 * min(p_left, p_right)))
+    elif alternative == 'greater':
+        p_value = p_left
+    elif alternative == 'less':
+        p_value = p_right
+    else:
+        raise ValueError(
+            "alternative должен быть 'two-sided', 'greater' или 'less'."
+        )
+
+    return p_value
+
+def _extract_pvalue(result: Any) -> float | None:
+    """Извлекает p-value из числа, словаря, результата SciPy или кортежа (stat, pvalue)."""
+    if isinstance(
+        result, (int, float, np.integer, np.floating)
+    ) and not isinstance(result, (bool, np.bool_)):
+        return float(result)
+    if isinstance(result, dict):
+        val = result.get('p_value', result.get('pvalue'))
+        return float(val) if val is not None else None
+    if hasattr(result, 'pvalue'):
+        return float(result.pvalue)
+    if hasattr(result, 'p_value'):
+        return float(result.p_value)
+    if (
+        isinstance(result, tuple)
+        and len(result) == 2
+        and isinstance(result[1], (int, float, np.integer, np.floating))
+        and not isinstance(result[1], (bool, np.bool_))
+    ):
+        return float(result[1])
+    return None
+
+def cuped_ab_test(
+    y_test: np.ndarray | list[float],
+    x_test: np.ndarray | list[float],
+    y_ctrl: np.ndarray | list[float],
+    x_ctrl: np.ndarray | list[float],
+    test_func: Callable[..., Any] = ttest_2samp,
+    **test_kwargs: Any,
+) -> dict[str, Any]:
+    """Применяет CUPED и передаёт очищенные метрики в указанную функцию теста.
+
+    Args:
+        y_test: целевая метрика тестовой группы во время эксперимента.
+        x_test: ковариата тестовой группы до эксперимента (допускаются NaN).
+        y_ctrl: целевая метрика контрольной группы во время эксперимента.
+        x_ctrl: ковариата контрольной группы до эксперимента (допускаются NaN).
+        test_func: функция статистического критерия с сигнатурой
+          test_func(y_test_cuped, y_ctrl_cuped, **test_kwargs). Подойдут как
+          пользовательские функции (ttest_2samp, ztest_2samp, bootstrap_2samp),
+          так и функции из SciPy (например, scipy.stats.ttest_ind).
+        **test_kwargs: дополнительные именованные аргументы для test_func.
+
+    Returns:
+        Словарь с именем теста, очищенным приростом, относительным приростом,
+        p-value, полным результатом test_func, theta, долей снижения дисперсии
+        и скорректированными массивами Y_cuped.
+    """
+    if not callable(test_func):
+        raise TypeError('Параметр test_func должен быть вызываемой функцией.')
+
+    yt = np.asarray(y_test, dtype=float)
+    xt = np.asarray(x_test, dtype=float)
+    yc = np.asarray(y_ctrl, dtype=float)
+    xc = np.asarray(x_ctrl, dtype=float)
+
+    if any(arr.ndim != 1 for arr in (yt, xt, yc, xc)):
+        raise ValueError('Все входные массивы должны быть одномерными.')
+    if len(yt) != len(xt) or len(yc) != len(xc):
+        raise ValueError(
+            'Длины массивов метрики и ковариаты внутри группы должны совпадать.'
+        )
+    if len(yt) < 2 or len(yc) < 2:
+        raise ValueError(
+            'В каждой группе должно быть минимум по 2 наблюдения.'
+        )
+    if np.isnan(yt).any() or np.isnan(yc).any():
+        raise ValueError('Целевая метрика y не должна содержать пропуски (NaN).')
+
+    # 1. Расчёт CUPED-метрики с обработкой новых пользователей (NaN -> общее среднее)
+    x_all = np.concatenate([xt, xc])
+    y_all = np.concatenate([yt, yc])
+
+    if np.all(np.isnan(x_all)):
+        theta = 0.0
+        yt_cuped = yt.copy()
+        yc_cuped = yc.copy()
+    else:
+        x_mean = float(np.nanmean(x_all))
+        xt_imp = np.where(np.isnan(xt), x_mean, xt)
+        xc_imp = np.where(np.isnan(xc), x_mean, xc)
+        x_all_imp = np.concatenate([xt_imp, xc_imp])
+
+        var_x = float(np.var(x_all_imp, ddof=1))
+        if var_x == 0.0:
+            theta = 0.0
+        else:
+            cov_xy = float(np.cov(x_all_imp, y_all, ddof=1)[0, 1])
+            theta = cov_xy / var_x
+
+        yt_cuped = yt - theta * (xt_imp - x_mean)
+        yc_cuped = yc - theta * (xc_imp - x_mean)
+
+    # 2. Вызов переданной функции статистического теста
+    test_result = test_func(yt_cuped, yc_cuped, **test_kwargs)
+
+    # 3. Расчёт очищенного эффекта и снижения дисперсии
+    diff = float(np.mean(yt_cuped) - np.mean(yc_cuped))
+    ctrl_mean_raw = float(np.mean(yc))
+    rel_lift = diff / ctrl_mean_raw if ctrl_mean_raw != 0.0 else np.nan
+
+    n_t, n_c = len(yt_cuped), len(yc_cuped)
+    var_diff_raw = float(np.var(yt, ddof=1) / n_t + np.var(yc, ddof=1) / n_c)
+    var_diff_cuped = float(
+        np.var(yt_cuped, ddof=1) / n_t + np.var(yc_cuped, ddof=1) / n_c
+    )
+    variance_reduction = (
+        1.0 - var_diff_cuped / var_diff_raw if var_diff_raw > 0.0 else 0.0
+    )
+
+    return {
+        'test_name': getattr(test_func, '__name__', repr(test_func)),
+        'diff': diff,
+        'relative_lift': float(rel_lift),
+        'p_value': _extract_pvalue(test_result),
+        'test_result': test_result,
+        'theta': float(theta),
+        'variance_reduction': float(variance_reduction),
+        'y_test_cuped': yt_cuped,
+        'y_ctrl_cuped': yc_cuped,
+    }
+
+
+# --- Примеры вызова с разными функциями ---
+rng = np.random.default_rng(42)
+n = 1000
+cov = 300**2 * np.array([[1.0, 0.7], [0.7, 1.0]])
+
+ctrl_data = rng.multivariate_normal([2000, 2000], cov, size=n)
+test_data = rng.multivariate_normal([2000, 2000], cov, size=n)
+
+x_ctrl, y_ctrl = ctrl_data[:, 0], ctrl_data[:, 1]
+x_test, y_test = test_data[:, 0], test_data[:, 1] + 20.0
+
+# 1. Собственные функции: t-тест, бутстрэп
+r_t = cuped_ab_test(
+    y_test, x_test, y_ctrl, x_ctrl, test_func=ttest_2samp, equal_var=False
+)
+r_b = cuped_ab_test(
+    y_test,
+    x_test,
+    y_ctrl,
+    x_ctrl,
+    test_func=bootstrap_2samp,
+    n_boot=5000,
+    random_state=42,
+)
+
+tstat, p_t = ttest_2samp(y_test, y_ctrl)
+p_b = bootstrap_2samp(y_test, y_ctrl)
+
+for res in (r_t, r_b):
+    print(
+        f"{res['test_name']:<16} | diff = {res['diff']:6.2f} | "
+        f"p-value = {res['p_value']:.4f} | "
+        f"VR = {res['variance_reduction']:.1%}"
+    )
+
+print(f"t-test без CUPED: {p_t:.4f}")
+print(f"bootstrap без CUPED: {p_b:.4f}")
+</script>
+<script>
+/* ---------- общие утилиты: RNG, распределения, статистика, графики, подсветка кода ---------- */
+const $ = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function makeGauss(r) {
+  let spare = null;
+  return () => {
+    if (spare !== null) { const s = spare; spare = null; return s; }
+    let u, v, s;
+    do { u = r() * 2 - 1; v = r() * 2 - 1; s = u * u + v * v; } while (s >= 1 || s === 0);
+    const m = Math.sqrt(-2 * Math.log(s) / s);
+    spare = v * m; return u * m;
+  };
+}
+
+/* распределения */
+function erfc(x) {
+  const z = Math.abs(x), t = 1 / (1 + 0.5 * z);
+  const r = t * Math.exp(-z * z - 1.26551223 + t * (1.00002368 + t * (0.37409196 + t * (0.09678418 +
+    t * (-0.18628806 + t * (0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-0.82215223 + t * 0.17087277)))))))));
+  return x >= 0 ? r : 2 - r;
+}
+const normSf = z => 0.5 * erfc(z / Math.SQRT2);
+const normCdf = z => 0.5 * erfc(-z / Math.SQRT2);
+const normPdf = z => Math.exp(-z * z / 2) / Math.sqrt(2 * Math.PI);
+function normInv(p) {
+  const a = [-39.69683028665376, 220.9460984245205, -275.9285104469687, 138.357751867269, -30.66479806614716, 2.506628277459239],
+    b = [-54.47609879822406, 161.5858368580409, -155.6989798598866, 66.80131188771972, -13.28068155288572],
+    c = [-0.007784894002430293, -0.3223964580411365, -2.400758277161838, -2.549732539343734, 4.374664141464968, 2.938163982698783],
+    d = [0.007784695709041462, 0.3224671290700398, 2.445134137142996, 3.754408661907416];
+  const pl = 0.02425; let q, r;
+  if (p < pl) { q = Math.sqrt(-2 * Math.log(p)); return (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1); }
+  if (p > 1 - pl) { q = Math.sqrt(-2 * Math.log(1 - p)); return -(((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1); }
+  q = p - 0.5; r = q * q;
+  return (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q / (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1);
+}
+function lgamma(x) {
+  const c = [76.18009172947146, -86.50532032941677, 24.01409824083091, -1.231739572450155, 0.1208650973866179e-2, -0.5395239384953e-5];
+  let y = x, tmp = x + 5.5; tmp -= (x + 0.5) * Math.log(tmp);
+  let ser = 1.000000000190015; for (const ci of c) ser += ci / ++y;
+  return -tmp + Math.log(2.5066282746310005 * ser / x);
+}
+function betacf(a, b, x) {
+  const FPMIN = 1e-300, EPS = 3e-14; const qab = a + b, qap = a + 1, qam = a - 1;
+  let c = 1, d = 1 - qab * x / qap; if (Math.abs(d) < FPMIN) d = FPMIN; d = 1 / d; let h = d;
+  for (let m = 1; m <= 400; m++) {
+    const m2 = 2 * m; let aa = m * (b - m) * x / ((qam + m2) * (a + m2));
+    d = 1 + aa * d; if (Math.abs(d) < FPMIN) d = FPMIN; c = 1 + aa / c; if (Math.abs(c) < FPMIN) c = FPMIN; d = 1 / d; h *= d * c;
+    aa = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2));
+    d = 1 + aa * d; if (Math.abs(d) < FPMIN) d = FPMIN; c = 1 + aa / c; if (Math.abs(c) < FPMIN) c = FPMIN; d = 1 / d;
+    const del = d * c; h *= del; if (Math.abs(del - 1) < EPS) break;
+  }
+  return h;
+}
+function ibeta(x, a, b) {
+  if (x <= 0) return 0; if (x >= 1) return 1;
+  const bt = Math.exp(lgamma(a + b) - lgamma(a) - lgamma(b) + a * Math.log(x) + b * Math.log(1 - x));
+  return x < (a + 1) / (a + b + 2) ? bt * betacf(a, b, x) / a : 1 - bt * betacf(b, a, 1 - x) / b;
+}
+function tSf(t, df) {               // аналог scipy.stats.t.sf
+  if (!isFinite(t)) return t > 0 ? 0 : 1;
+  const tail = 0.5 * ibeta(df / (df + t * t), df / 2, 0.5);
+  return t > 0 ? tail : 1 - tail;
+}
+function tInv(p, df) {              // квантиль t-распределения бисекцией
+  let lo = -60, hi = 60;
+  for (let i = 0; i < 100; i++) { const mid = (lo + hi) / 2; if (1 - tSf(mid, df) < p) lo = mid; else hi = mid; }
+  return (lo + hi) / 2;
+}
+
+/* описательная статистика */
+function mean(a) { let s = 0; for (let i = 0; i < a.length; i++) s += a[i]; return s / a.length; }
+function varS(a) { const m = mean(a); let s = 0; for (let i = 0; i < a.length; i++) { const d = a[i] - m; s += d * d; } return s / (a.length - 1); }
+function covS(a, b) { const ma = mean(a), mb = mean(b); let s = 0; for (let i = 0; i < a.length; i++) s += (a[i] - ma) * (b[i] - mb); return s / (a.length - 1); }
+function percentile(sorted, q) {    // как np.percentile (linear)
+  const pos = (sorted.length - 1) * q / 100, lo = Math.floor(pos), hi = Math.ceil(pos);
+  return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
+}
+function minmax(arrs) {
+  let lo = Infinity, hi = -Infinity;
+  for (const a of arrs) for (let i = 0; i < a.length; i++) { const v = a[i]; if (v < lo) lo = v; if (v > hi) hi = v; }
+  return [lo, hi];
+}
+
+/* форматирование */
+const fmtP = p => p == null || isNaN(p) ? '—' : p < 1e-4 ? '< 0.0001' : p.toFixed(4);
+const fmt = (v, d = 2) => (v >= 0 ? '' : '−') + Math.abs(v).toFixed(d);
+const fmtS = (v, d = 2) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(d);
+const pct = (v, d = 1) => (v * 100).toFixed(d) + '%';
+const sigBadge = (p, a) => p < a ? '<span class="badge yes">значимо</span>' : '<span class="badge no">не значимо</span>';
+function debounce(fn, ms) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }
+
+/* ---------- SVG-графики ---------- */
+const sc = (d0, d1, r0, r1) => { const k = (r1 - r0) / ((d1 - d0) || 1); return v => r0 + (v - d0) * k; };
+function niceTicks(a, b, n = 5) {
+  const span = b - a; if (!(span > 0)) return [a];
+  const s0 = span / n, mag = 10 ** Math.floor(Math.log10(s0)), e = s0 / mag;
+  const step = (e >= 7.5 ? 10 : e >= 3.5 ? 5 : e >= 1.5 ? 2 : 1) * mag, out = [];
+  for (let v = Math.ceil(a / step) * step; v <= b + step * 1e-9; v += step) out.push(+v.toFixed(10));
+  return out;
+}
+function frame({ W, H, m, x, y, xt = [], yt = [], fx = v => v, fy = v => v, xlabel = '', ylabel = '' }) {
+  let s = '';
+  for (const t of yt) { const py = y(t); s += `<line class="grid" x1="${m.l}" x2="${W - m.r}" y1="${py}" y2="${py}"/>` + (fy(t) !== '' ? `<text class="tick" x="${m.l - 6}" y="${py + 3.5}" text-anchor="end">${fy(t)}</text>` : ''); }
+  for (const t of xt) { const px = x(t); s += `<line class="grid" x1="${px}" x2="${px}" y1="${m.t}" y2="${H - m.b}"/><text class="tick" x="${px}" y="${H - m.b + 15}" text-anchor="middle">${fx(t)}</text>`; }
+  s += `<line class="axis" x1="${m.l}" x2="${W - m.r}" y1="${H - m.b}" y2="${H - m.b}"/>`;
+  if (xlabel) s += `<text class="lbl" x="${(m.l + W - m.r) / 2}" y="${H - 4}" text-anchor="middle">${xlabel}</text>`;
+  if (ylabel) s += `<text class="lbl" transform="translate(12 ${(m.t + H - m.b) / 2}) rotate(-90)" text-anchor="middle">${ylabel}</text>`;
+  return s;
+}
+function vlinesSVG(vlines, x, m, H) {
+  return vlines.map((v, i) => {
+    const px = x(v.x);
+    return `<line x1="${px}" x2="${px}" y1="${m.t}" y2="${H - m.b}" stroke="${v.color}" stroke-width="1.6" ${v.dash ? 'stroke-dasharray="4 3"' : ''}/>` +
+      (v.label ? `<text class="vl" x="${px + (v.anchor === 'end' ? -5 : 5)}" y="${m.t + 11 + i * 13}" fill="${v.color}" text-anchor="${v.anchor || 'start'}">${v.label}</text>` : '');
+  }).join('');
+}
+/* гистограмма (плотность) для одной или нескольких серий */
+function histSVG(series, o = {}) {
+  const W = o.W || 560, H = o.H || 250, bins = o.bins || 45, m = { l: 16, r: 14, t: 14, b: 38 };
+  let [lo, hi] = o.lo != null ? [o.lo, o.hi] : minmax(series.map(s => s.values));
+  const bw = (hi - lo) / bins;
+  const dens = series.map(s => {
+    const c = new Float64Array(bins); const n = s.values.length;
+    for (let i = 0; i < n; i++) { let k = Math.floor((s.values[i] - lo) / bw); if (k === bins) k--; if (k >= 0 && k < bins) c[k]++; }
+    return Array.from(c, v => v / (n * bw));
+  });
+  let ymax = 0; for (const d of dens) for (const v of d) ymax = Math.max(ymax, v); ymax *= 1.12;
+  const x = sc(lo, hi, m.l, W - m.r), y = sc(0, ymax, H - m.b, m.t);
+  let s = frame({ W, H, m, x, y, xt: niceTicks(lo, hi, o.nt || 6), fx: o.fx || (v => v), xlabel: o.xlabel || '' });
+  series.forEach((ser, j) => {
+    const d = dens[j];
+    if (ser.barColor) {
+      for (let i = 0; i < bins; i++) {
+        const x0 = x(lo + i * bw), x1 = x(lo + (i + 1) * bw), c = ser.barColor(lo + (i + .5) * bw);
+        s += `<rect x="${x0 + .5}" y="${y(d[i])}" width="${Math.max(0, x1 - x0 - 1)}" height="${y(0) - y(d[i])}" fill="${c}" opacity=".85"/>`;
+      }
+    } else {
+      let p = `M${x(lo)},${y(0)}`;
+      for (let i = 0; i < bins; i++) p += `L${x(lo + i * bw)},${y(d[i])}L${x(lo + (i + 1) * bw)},${y(d[i])}`;
+      p += `L${x(hi)},${y(0)}Z`;
+      s += `<path d="${p}" fill="${ser.color}" fill-opacity="${ser.opacity ?? .22}" stroke="${ser.color}" stroke-width="1.4"/>`;
+    }
+  });
+  s += vlinesSVG(o.vlines || [], x, m, H);
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}">${s}</svg>`;
+}
+/* доверительные интервалы (forest plot) */
+function ciSVG(rows, o = {}) {
+  const W = o.W || 560, rowH = 38, m = { l: o.ml || 120, r: o.mr || 18, t: 10, b: 38 }, H = m.t + m.b + rows.length * rowH;
+  let [lo, hi] = minmax([rows.flatMap(r => [r.lo, r.hi]), (o.vlines || []).map(v => v.x)]);
+  const pad = (hi - lo) * .12; lo -= pad; hi += pad;
+  const x = sc(lo, hi, m.l, W - m.r);
+  let s = frame({ W, H, m, x, y: v => v, xt: niceTicks(lo, hi, o.nt || 6), fx: o.fx || (v => v), xlabel: o.xlabel || '' });
+  s += vlinesSVG(o.vlines || [], x, m, H);
+  rows.forEach((r, i) => {
+    const cy = m.t + rowH * i + rowH / 2;
+    s += `<text class="lbl" x="${m.l - 10}" y="${cy + 4}" text-anchor="end" fill="${r.color}" style="fill:${r.color}">${r.label}</text>`;
+    s += `<line x1="${x(r.lo)}" x2="${x(r.hi)}" y1="${cy}" y2="${cy}" stroke="${r.color}" stroke-width="3" stroke-linecap="round"/>`;
+    s += `<circle cx="${x(r.mid)}" cy="${cy}" r="5" fill="${r.color}" stroke="#0d1117" stroke-width="2"/>`;
+    if (r.note) s += `<text class="tick" x="${x(r.hi) + 8}" y="${cy + 4}">${r.note}</text>`;
+  });
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}">${s}</svg>`;
+}
+
+/* ---------- подсветка Python и просмотрщик кода ---------- */
+function escHtml(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+function highlightPy(src) {
+  const KW = new Set('def return if elif else for in not and or is None True False import from as raise while with lambda try except finally class pass break continue yield'.split(' '));
+  const BI = new Set('float int len min max range isinstance hasattr getattr repr callable any all tuple dict print bool str list'.split(' '));
+  const re = /(#[^\n]*)|([rbuf]?"""[\s\S]*?"""|[rbuf]?'''[\s\S]*?'''|[rbuf]?"(?:\\.|[^"\\\n])*"|[rbuf]?'(?:\\.|[^'\\\n])*')|(\b\d+(?:\.\d*)?(?:e[+-]?\d+)?\b)|(@\w+)|([A-Za-z_]\w*)|([\s\S])/g;
+  let out = '', m, prev = '';
+  const wrap = (cls, t) => t.split('\n').map(p => p ? `<span class="tk-${cls}">${escHtml(p)}</span>` : '').join('\n');
+  while ((m = re.exec(src))) {
+    if (m[1]) out += wrap('c', m[1]);
+    else if (m[2]) out += wrap(m[2].includes('"""') ? 'd' : 's', m[2]);
+    else if (m[3]) out += wrap('m', m[3]);
+    else if (m[4]) out += wrap('f', m[4]);
+    else if (m[5]) { const w = m[5]; out += KW.has(w) ? wrap('k', w) : prev === 'def' ? wrap('f', w) : BI.has(w) ? wrap('b', w) : escHtml(w); prev = w; continue; }
+    else out += escHtml(m[6]);
+    if (m[6] && !/\s/.test(m[6])) prev = '';
+  }
+  return out;
+}
+function codeViewer(el, src) {
+  const lines = highlightPy(src.replace(/\r/g, '').replace(/^\n/, '')).split('\n');
+  el.innerHTML = lines.map((l, i) => `<div class="ln" data-n="${i + 1}"><span class="n">${i + 1}</span><span>${l || ' '}</span></div>`).join('');
+  const rows = Array.from(el.children);
+  return {
+    show(ranges, sub = []) {
+      rows.forEach(r => r.classList.remove('hl', 'hl2'));
+      const mark = (rs, cls) => rs.forEach(([a, b]) => { for (let i = a; i <= b; i++) rows[i - 1] && rows[i - 1].classList.add(cls); });
+      mark(sub, 'hl2'); mark(ranges, 'hl');
+      const first = (ranges[0] || sub[0]); if (!first) return;
+      el.scrollTo({ top: Math.max(0, rows[first[0] - 1].offsetTop - 36), behavior: 'smooth' });
+    }
+  };
+}
+function bindFlow(viewer) {
+  $$('.step').forEach(st => st.addEventListener('click', () => {
+    $$('.step').forEach(s => s.classList.remove('active')); st.classList.add('active');
+    const parse = a => (a || '').split(',').filter(Boolean).map(r => r.split('-').map(Number)).map(([a, b]) => [a, b || a]);
+    viewer.show(parse(st.dataset.lines), parse(st.dataset.sub));
+  }));
+  $$('.chip[data-lines]').forEach(c => c.addEventListener('click', () => {
+    $$('.step').forEach(s => s.classList.remove('active'));
+    const [a, b] = c.dataset.lines.split('-').map(Number); viewer.show([[a, b]]);
+  }));
+}
+
+/* ---------- порт cuped.py ---------- */
+function ttest2samp(a, b, equalVar) {
+  const nt = a.length, nc = b.length, diff = mean(a) - mean(b), vt = varS(a), vc = varS(b);
+  let df, se;
+  if (equalVar) { df = nt + nc - 2; se = Math.sqrt(((nt - 1) * vt + (nc - 1) * vc) / df * (1 / nt + 1 / nc)); }
+  else { const v1 = vt / nt, v2 = vc / nc; se = Math.sqrt(v1 + v2); df = se > 0 ? (v1 + v2) ** 2 / (v1 * v1 / (nt - 1) + v2 * v2 / (nc - 1)) : nt + nc - 2; }
+  if (se === 0) return { t: 0, p: diff === 0 ? 1 : 0, df, se, diff };
+  const t = diff / se;
+  return { t, p: 2 * tSf(Math.abs(t), df), df, se, diff };
+}
+function bootstrap2samp(a, b, nBoot, seed) {
+  const nt = a.length, nc = b.length, r = mulberry32(seed), diffs = new Float64Array(nBoot);
+  for (let k = 0; k < nBoot; k++) {
+    let st = 0, sc_ = 0;
+    for (let i = 0; i < nt; i++) st += a[(r() * nt) | 0];
+    for (let i = 0; i < nc; i++) sc_ += b[(r() * nc) | 0];
+    diffs[k] = st / nt - sc_ / nc;
+  }
+  let le = 0, ge = 0; for (const d of diffs) { if (d <= 0) le++; if (d >= 0) ge++; }
+  const pL = le / nBoot, pR = ge / nBoot, sorted = Float64Array.from(diffs).sort();
+  return { p: Math.min(1, 2 * Math.min(pL, pR)), diffs, ci: [percentile(sorted, 2.5), percentile(sorted, 97.5)] };
+}
+function cupedAdjust(yt, xt, yc, xc) {
+  const xAll = [...xt, ...xc], yAll = [...yt, ...yc];
+  const finite = xAll.filter(v => !isNaN(v));
+  if (!finite.length) return { theta: 0, xMean: NaN, ytc: yt.slice(), ycc: yc.slice(), xti: xt, xci: xc };
+  const xMean = mean(finite);
+  const xti = xt.map(v => isNaN(v) ? xMean : v), xci = xc.map(v => isNaN(v) ? xMean : v);
+  const xAllImp = [...xti, ...xci], varX = varS(xAllImp);
+  const theta = varX === 0 ? 0 : covS(xAllImp, yAll) / varX;
+  return { theta, xMean, xti, xci, ytc: yt.map((v, i) => v - theta * (xti[i] - xMean)), ycc: yc.map((v, i) => v - theta * (xci[i] - xMean)) };
+}
+
+/* генерация данных как в примере: многомерное нормальное, mean 2000, ρ, σ */
+function generate(P, seedShift = 0) {
+  const r = mulberry32(P.seed * 7919 + seedShift), g = makeGauss(r);
+  const grp = (eff) => {
+    const x = new Array(P.n), y = new Array(P.n);
+    for (let i = 0; i < P.n; i++) {
+      const z1 = g(), z2 = g();
+      x[i] = 2000 + P.sigma * z1;
+      y[i] = 2000 + P.sigma * (P.rho * z1 + Math.sqrt(1 - P.rho * P.rho) * z2) + eff;
+      if (r() < P.nan) x[i] = NaN;
+    }
+    return { x, y };
+  };
+  const c = grp(0), t = grp(P.eff);
+  return { xc: c.x, yc: c.y, xt: t.x, yt: t.y };
+}
+
+/* ---------- UI ---------- */
+const DEF = { n: 1000, rho: 0.7, eff: 20, sigma: 300, nan: 0, seed: 26, nboot: 2000, eqvar: 0 };
+const P = { ...DEF };
+const ids = ['n', 'rho', 'eff', 'sigma', 'nan', 'nboot', 'seed', 'eqvar'];
+function syncInputs() { ids.forEach(k => $('#' + k).value = P[k]); labels(); }
+function labels() {
+  $('#v-n').textContent = P.n; $('#v-rho').textContent = (+P.rho).toFixed(2); $('#v-eff').textContent = '+' + P.eff;
+  $('#v-sigma').textContent = P.sigma; $('#v-nan').textContent = pct(P.nan, 0);
+}
+ids.forEach(k => $('#' + k).addEventListener('input', e => { P[k] = +e.target.value; labels(); runD(); }));
+$('#reroll').onclick = () => { P.seed = Math.floor(Math.random() * 1e6); syncInputs(); run(); };
+$('#reset').onclick = () => { Object.assign(P, DEF); syncInputs(); run(); };
+
+function run() {
+  const t0 = performance.now();
+  const D = generate(P);
+  const C = cupedAdjust(D.yt, D.xt, D.yc, D.xc);
+  const tRaw = ttest2samp(D.yt, D.yc, !!P.eqvar), tCup = ttest2samp(C.ytc, C.ycc, !!P.eqvar);
+  const bCup = bootstrap2samp(C.ytc, C.ycc, P.nboot, 42), bRaw = bootstrap2samp(D.yt, D.yc, P.nboot, 4242);
+  const nt = D.yt.length, nc = D.yc.length;
+  const vRaw = varS(D.yt) / nt + varS(D.yc) / nc, vCup = varS(C.ytc) / nt + varS(C.ycc) / nc;
+  const VR = vRaw > 0 ? 1 - vCup / vRaw : 0, diff = mean(C.ytc) - mean(C.ycc), lift = diff / mean(D.yc);
+
+  $('#k-theta').textContent = C.theta.toFixed(3);
+  $('#k-theta-s').textContent = `ожидаемо ≈ ρ = ${(+P.rho).toFixed(2)}`;
+  $('#k-vr').textContent = pct(VR);
+  $('#k-vr-s').textContent = `ρ² = ${pct(P.rho * P.rho)}`;
+  $('#k-diff').textContent = fmtS(diff, 2);
+  $('#k-diff-s').textContent = `без CUPED ${fmtS(tRaw.diff, 2)} · истина +${P.eff}`;
+  $('#k-lift').textContent = fmtS(lift * 100, 2) + '%';
+  $('#k-eq').textContent = '×' + (1 / Math.max(1e-9, 1 - VR)).toFixed(2);
+
+  const row = (name, call, p, extra) => `<tr><td>${name}</td><td class="muted" style="font-size:12px">${call}</td><td class="num">${extra}</td><td class="num">${fmtP(p)}</td><td>${sigBadge(p, .05)}</td></tr>`;
+  $('#ptable').innerHTML = `<tr><th>Критерий</th><th>Данные</th><th class="num">стат.</th><th class="num">p-value</th><th></th></tr>` +
+    row('<span class="c-good">ttest_2samp</span>', 'Y<sub>cuped</sub>', tCup.p, 't = ' + tCup.t.toFixed(2)) +
+    row('<span class="c-good">bootstrap_2samp</span>', 'Y<sub>cuped</sub>', bCup.p, `${P.nboot} рес.`) +
+    row('ttest_2samp', 'Y сырой', tRaw.p, 't = ' + tRaw.t.toFixed(2)) +
+    row('bootstrap_2samp', 'Y сырой', bRaw.p, `${P.nboot} рес.`);
+
+  // доверительные интервалы
+  const q = tInv(0.975, tCup.df), qr = tInv(0.975, tRaw.df);
+  $('#ch-ci').innerHTML = ciSVG([
+    { label: 't · без CUPED', color: '#8b949e', mid: tRaw.diff, lo: tRaw.diff - qr * tRaw.se, hi: tRaw.diff + qr * tRaw.se, note: `±${(qr * tRaw.se).toFixed(1)}` },
+    { label: 't · CUPED', color: '#3fb950', mid: diff, lo: diff - q * tCup.se, hi: diff + q * tCup.se, note: `±${(q * tCup.se).toFixed(1)}` },
+    { label: 'boot · без CUPED', color: '#8b949e', mid: mean(bRaw.diffs), lo: bRaw.ci[0], hi: bRaw.ci[1] },
+    { label: 'boot · CUPED', color: '#3fb950', mid: mean(bCup.diffs), lo: bCup.ci[0], hi: bCup.ci[1] },
+  ], { vlines: [{ x: 0, color: '#f85149' }, { x: P.eff, color: '#3fb950', dash: true }], xlabel: 'разница средних, test − ctrl', fx: v => v, ml: 130, mr: 60 });
+
+  // scatter
+  {
+    const W = 560, H = 300, m = { l: 48, r: 14, t: 12, b: 38 }, maxPts = 450;
+    const all = [...C.xti, ...C.xci], ally = [...D.yt, ...D.yc];
+    const [xl, xh] = minmax([all]), [yl, yh] = minmax([ally]);
+    const x = sc(xl, xh, m.l, W - m.r), y = sc(yl, yh, H - m.b, m.t);
+    let s = frame({ W, H, m, x, y, xt: niceTicks(xl, xh, 6), yt: niceTicks(yl, yh, 5), xlabel: 'X — метрика до эксперимента', ylabel: 'Y' });
+    const pts = (xs, ys, raw, col) => { let o = ''; const step = Math.max(1, Math.floor(xs.length / maxPts)); for (let i = 0; i < xs.length; i += step) { const imp = isNaN(raw[i]); o += `<circle cx="${x(xs[i]).toFixed(1)}" cy="${y(ys[i]).toFixed(1)}" r="2.2" fill="${imp ? '#bc8cff' : col}" fill-opacity="${imp ? .8 : .45}"/>`; } return o; };
+    s += pts(C.xci, D.yc, D.xc, '#58a6ff') + pts(C.xti, D.yt, D.xt, '#f0883e');
+    const ym = mean(ally), x0 = xl, x1 = xh;
+    s += `<line x1="${x(x0)}" y1="${y(ym + C.theta * (x0 - C.xMean))}" x2="${x(x1)}" y2="${y(ym + C.theta * (x1 - C.xMean))}" stroke="#e6edf3" stroke-width="2"/>`;
+    s += `<text class="vl" x="${W - m.r - 4}" y="${m.t + 12}" text-anchor="end" fill="#e6edf3">наклон θ = ${C.theta.toFixed(3)}</text>`;
+    $('#ch-scatter').innerHTML = `<svg class="chart" viewBox="0 0 ${W} ${H}">${s}</svg>`;
+  }
+
+  // распределение Y
+  const yAll = [...D.yt, ...D.yc], ycAll = [...C.ytc, ...C.ycc];
+  $('#ch-y').innerHTML = histSVG([{ values: yAll, color: '#8b949e' }, { values: ycAll, color: '#3fb950', opacity: .25 }],
+    { H: 270, bins: 50, xlabel: 'значение метрики', vlines: [{ x: mean(yAll), color: '#e6edf3', dash: true, label: 'среднее' }] });
+
+  // бутстрэп
+  $('#ch-boot').innerHTML = histSVG([{ values: bRaw.diffs, color: '#8b949e' }, { values: bCup.diffs, color: '#3fb950', opacity: .3 }],
+    { W: 1100, H: 260, bins: 70, xlabel: 'Δ в бутстрэп-ресэмплах', nt: 10,
+      vlines: [{ x: 0, color: '#f85149', label: 'Δ = 0' }, { x: P.eff, color: '#d29922', dash: true, label: 'истина +' + P.eff }] });
+
+  drawVR(VR);
+  $('#timing').textContent = `пересчёт: ${Math.round(performance.now() - t0)} мс`;
+}
+const runD = debounce(run, 180);
+
+/* кривая VR(ρ) с точками из симуляций */
+let vrCache = { key: '', pts: [] };
+function drawVR(curVR) {
+  const key = [P.n, P.sigma, P.nan, P.seed].join('|');
+  if (vrCache.key !== key) {
+    const pts = [];
+    for (let rho = 0; rho <= 0.951; rho += 0.05) {
+      const D = generate({ ...P, rho, eff: 0 }, Math.round(rho * 100));
+      const C = cupedAdjust(D.yt, D.xt, D.yc, D.xc);
+      const vr = 1 - (varS(C.ytc) / D.yt.length + varS(C.ycc) / D.yc.length) / (varS(D.yt) / D.yt.length + varS(D.yc) / D.yc.length);
+      pts.push([rho, vr]);
+    }
+    vrCache = { key, pts };
+  }
+  const W = 1100, H = 280, m = { l: 48, r: 18, t: 12, b: 40 };
+  const x = sc(0, 1, m.l, W - m.r), y = sc(0, 1, H - m.b, m.t);
+  let s = frame({ W, H, m, x, y, xt: niceTicks(0, 1, 10), yt: [0, .25, .5, .75, 1], fy: v => pct(v, 0), xlabel: 'ρ — корреляция X и Y', ylabel: 'снижение дисперсии' });
+  let p = ''; for (let r = 0; r <= 1.0001; r += .01) p += (p ? 'L' : 'M') + x(r) + ',' + y(r * r);
+  s += `<path d="${p}" fill="none" stroke="#8b949e" stroke-width="2" stroke-dasharray="5 4"/>`;
+  if (P.nan > 0) { let p2 = ''; for (let r = 0; r <= 1.0001; r += .01) p2 += (p2 ? 'L' : 'M') + x(r) + ',' + y(r * r * (1 - P.nan)); s += `<path d="${p2}" fill="none" stroke="#bc8cff" stroke-width="1.5" stroke-dasharray="2 3"/><text class="vl" x="${x(.97)}" y="${y(.94 * (1 - P.nan)) + 16}" fill="#bc8cff" text-anchor="end">≈ ρ²·(1 − доля NaN)</text>`; }
+  s += `<text class="vl" x="${x(.97)}" y="${y(.94) - 8}" fill="#8b949e" text-anchor="end">теория ρ²</text>`;
+  for (const [r, v] of vrCache.pts) s += `<circle cx="${x(r)}" cy="${y(Math.max(0, v))}" r="4" fill="#3fb950" fill-opacity=".75"/>`;
+  s += `<circle cx="${x(P.rho)}" cy="${y(Math.max(0, curVR))}" r="8" fill="none" stroke="#e6edf3" stroke-width="2"/><text class="vl" x="${x(P.rho) - 12}" y="${y(Math.max(0, curVR)) - 10}" fill="#e6edf3" text-anchor="end">текущая выборка: ${pct(curVR)}</text>`;
+  $('#ch-vr').innerHTML = `<svg class="chart" viewBox="0 0 ${W} ${H}">${s}</svg>`;
+}
+
+/* старт */
+const viewer = codeViewer($('#code-view'), $('#py-src').textContent);
+bindFlow(viewer);
+$$('.step')[6].click();
+syncInputs();
+run();
+</script>
+</body>
+</html>
