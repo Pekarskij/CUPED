@@ -51,7 +51,7 @@ print(f"theta = {theta:.4f}")
 print(f"B - A = {b_adj.mean() - a_adj.mean():.4f}")
 ```
 
-Полную симуляцию с тестом Уэлча и бутстрепом можно запустить из [ab_demo.py](./ab_demo.py). Для неё также нужен SciPy.
+Полную симуляцию с тестом Уэлча и бутстрепом можно запустить из [cuped.py](./cuped.py). Для неё также нужен SciPy.
 
 ```bash
 python -m pip install scipy
